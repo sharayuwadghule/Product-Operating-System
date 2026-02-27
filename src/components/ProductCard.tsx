@@ -18,7 +18,7 @@ export function ProductCard({ product }: ProductCardProps) {
 
     return (
         <Link href={`/products/${product.id}`}>
-            <Card className="group border-slate-200 dark:border-slate-800 hover:border-primary/50 dark:hover:border-primary/50 transition-all duration-300 hover:shadow-xl hover:shadow-primary/5 dark:bg-slate-950/50 rounded-3xl overflow-hidden backdrop-blur-sm cursor-pointer h-full flex flex-col">
+            <Card className="group border-slate-200 dark:border-slate-800 hover:border-green-500/50 dark:hover:border-green-500/50 transition-all duration-300 hover:shadow-xl hover:shadow-green-500/5 dark:bg-slate-950/50 rounded-3xl overflow-hidden backdrop-blur-sm cursor-pointer h-full flex flex-col">
                 <CardContent className="p-6 flex flex-col h-full">
                     {/* Phase Header */}
                     <div className="flex items-center justify-between mb-4">
@@ -39,7 +39,7 @@ export function ProductCard({ product }: ProductCardProps) {
                     </div>
 
                     <div className="mb-4">
-                        <h3 className="font-bold text-lg group-hover:text-primary transition-colors line-clamp-1">{product.name}</h3>
+                        <h3 className="font-bold text-lg group-hover:text-green-600 transition-colors line-clamp-1">{product.name}</h3>
                         <p className="text-xs text-muted-foreground line-clamp-2 mt-1 leading-relaxed min-h-[32px]">
                             {product.description || "No description provided."}
                         </p>
@@ -54,7 +54,7 @@ export function ProductCard({ product }: ProductCardProps) {
                                     <p className="font-bold text-xs truncate max-w-[140px]">{currentStage?.name}</p>
                                 </div>
                                 <div className="h-8 w-8 rounded-lg bg-white dark:bg-slate-800 shadow-sm border border-slate-200 dark:border-slate-800 flex items-center justify-center">
-                                    <ArrowRight className="h-4 w-4 text-primary group-hover:translate-x-0.5 transition-transform" />
+                                    <ArrowRight className="h-4 w-4 text-green-600 group-hover:translate-x-0.5 transition-transform" />
                                 </div>
                             </div>
 
@@ -65,8 +65,8 @@ export function ProductCard({ product }: ProductCardProps) {
                                         key={s}
                                         className={cn(
                                             "h-1.5 w-1.5 rounded-full transition-all duration-300",
-                                            s === product.currentStage ? "bg-primary scale-150 shadow-[0_0_8px_rgba(0,0,0,0.1)] dark:shadow-primary/50" :
-                                                s < product.currentStage ? "bg-primary/40" : "bg-slate-200 dark:bg-slate-800"
+                                            s === product.currentStage ? "bg-green-500 scale-150 shadow-[0_0_8px_rgba(0,0,0,0.1)] dark:shadow-green-500/50" :
+                                                s < product.currentStage ? "bg-green-500/40" : "bg-slate-200 dark:bg-slate-800"
                                         )}
                                     />
                                 ))}

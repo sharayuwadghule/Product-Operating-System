@@ -1,193 +1,244 @@
 'use client';
 
-import { useProductStore } from '@/lib/store';
 import { Sidebar } from '@/components/Sidebar';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     BarChart3,
     TrendingUp,
     AlertTriangle,
-    ArrowUpRight,
     CheckCircle2,
     Timer,
-    Activity
+    Activity,
+    ArrowUpRight,
+    Search,
+    Filter,
+    SlidersHorizontal,
+    LayoutGrid,
+    List
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
+import { motion, AnimatePresence, Variants } from 'framer-motion';
+import { useProducts } from '@/lib/hooks/useProducts';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 export default function PhaseSummaryPage() {
-    const products = useProductStore((state) => state.products);
-    const isAuthenticated = useProductStore((state) => state.isAuthenticated);
-    const router = useRouter();
-    const [hydrated, setHydrated] = useState(false);
+    const { products, isLoading } = useProducts();
 
-    useEffect(() => {
-        setHydrated(true);
-        if (!isAuthenticated) {
-            router.push('/login');
+    if (isLoading) {
+        return (
+            <div className="flex min-h-screen bg-white text-slate-900 items-center justify-center">
+                <div className="flex flex-col items-center gap-4">
+                    <div className="w-8 h-8 border-4 border-green-500 border-t-transparent rounded-full animate-spin"></div>
+                    <p className="text-sm font-bold uppercase tracking-widest text-slate-500">Calculating Portfolio Insights...</p>
+                </div>
+            </div>
+        );
+    }
+
+    const safeProducts = products || [];
+    const validationProducts = safeProducts.filter(p => p.currentStage <= 3);
+    const buildProducts = safeProducts.filter(p => p.currentStage > 3 && p.currentStage <= 6);
+    const scaleProducts = safeProducts.filter(p => p.currentStage > 6);
+
+    const containerVariants = {
+        hidden: { opacity: 0 },
+        visible: {
+            opacity: 1,
+            transition: {
+                staggerChildren: 0.1,
+                delayChildren: 0.2
+            }
         }
-    }, [isAuthenticated, router]);
+    };
 
-    if (!hydrated || !isAuthenticated) return null;
-
-    const validationProducts = products.filter(p => p.currentStage <= 3);
-    const buildProducts = products.filter(p => p.currentStage > 3 && p.currentStage <= 6);
-    const scaleProducts = products.filter(p => p.currentStage > 6);
-
-    const stats = [
-        {
-            label: "Pipeline Health",
-            value: "Healthy",
-            icon: Activity,
-            subText: "9 active workspaces",
-            color: "text-emerald-500",
-            bg: "bg-emerald-50 dark:bg-emerald-950/20"
-        },
-        {
-            label: "Avg. Velocity",
-            value: "12 Days",
-            icon: Timer,
-            subText: "Per stage completion",
-            color: "text-green-500",
-            bg: "bg-green-50 dark:bg-green-950/20"
-        },
-        {
-            label: "Success Rate",
-            value: "68%",
-            icon: TrendingUp,
-            subText: "+12% from last month",
-            color: "text-amber-500",
-            bg: "bg-amber-50 dark:bg-amber-950/20"
+    const itemVariants: Variants = {
+        hidden: { opacity: 0, y: 20 },
+        visible: {
+            opacity: 1,
+            y: 0,
+            transition: { duration: 0.8, ease: [0, 0.55, 0.45, 1] }
         }
-    ];
+    };
 
     return (
-        <div className="flex min-h-screen bg-background text-foreground">
+        <motion.div
+            className="flex min-h-screen bg-white text-slate-900"
+            initial="hidden"
+            animate="visible"
+            variants={containerVariants}
+        >
             <Sidebar />
 
             <main className="flex-1 pl-64 flex flex-col">
-                <header className="h-16 border-b border-border flex items-center px-8 sticky top-0 bg-background/80 backdrop-blur-sm z-30">
-                    <h1 className="font-bold text-lg flex items-center gap-2">
-                        <BarChart3 className="h-5 w-5 text-primary" />
-                        Portfolio Insights
-                    </h1>
-                </header>
-
-                <div className="p-8 space-y-8 max-w-7xl">
-                    <div className="flex flex-col gap-1">
-                        <h2 className="text-3xl font-black tracking-tight">Phase Summary</h2>
-                        <p className="text-muted-foreground font-medium">Data-driven overview of your systematic build process.</p>
+                {/* Top Header - 1:1 Match with Dashboard */}
+                <motion.header
+                    className="h-16 border-b border-slate-200 flex items-center justify-between px-8 sticky top-0 bg-white/80 backdrop-blur-sm z-30"
+                    variants={itemVariants}
+                >
+                    <div className="flex items-center gap-4 flex-1">
+                        <div className="relative w-full max-w-md group">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 transition-colors group-focus-within:text-green-600" />
+                            <Input
+                                placeholder="Search insights & trends..."
+                                className="pl-10 h-9 bg-slate-50 border-slate-200 rounded-lg text-sm focus:border-green-500 focus:ring-green-500"
+                            />
+                        </div>
                     </div>
 
-                    {/* KPI Cards */}
+                    <div className="flex items-center gap-3">
+                        <Button size="sm" className="h-9 px-4 font-bold rounded-lg shadow-sm bg-green-600 hover:bg-green-700">
+                            Download Report
+                        </Button>
+                    </div>
+                </motion.header>
+
+                <motion.div
+                    className="p-8 pb-16 flex-1 space-y-8"
+                    variants={itemVariants}
+                >
+                    <motion.div
+                        className="flex flex-col gap-1"
+                        variants={itemVariants}
+                    >
+                        <h2 className="text-2xl font-bold tracking-tight">Portfolio Summary</h2>
+                        <p className="text-sm text-muted-foreground">Aggregated performance and health metrics across your systematic build engine.</p>
+                    </motion.div>
+
+                    {/* Industrial KPI Cards - Aligned with Dashboard Stat Logic */}
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                        {stats.map((stat) => (
-                            <Card key={stat.label} className="border-border shadow-sm">
-                                <CardContent className="p-6">
-                                    <div className="flex justify-between items-start mb-4">
-                                        <div className={cn("p-2 rounded-lg", stat.bg)}>
-                                            <stat.icon className={cn("h-5 w-5", stat.color)} />
-                                        </div>
-                                        <div className="flex items-center text-[10px] font-bold text-emerald-500 gap-0.5">
-                                            <ArrowUpRight className="h-3 w-3" />
-                                            100%
-                                        </div>
-                                    </div>
-                                    <div className="space-y-1">
-                                        <div className="text-xs font-bold uppercase tracking-widest text-muted-foreground/60">{stat.label}</div>
-                                        <div className="text-2xl font-black tracking-tight">{stat.value}</div>
-                                        <div className="text-[11px] font-medium text-muted-foreground">{stat.subText}</div>
-                                    </div>
-                                </CardContent>
-                            </Card>
-                        ))}
+                        <PhaseStat label="Pipeline Health" count="Healthy" color="bg-green-500" />
+                        <PhaseStat label="Avg. Velocity" count="12 Days" color="bg-amber-500" />
+                        <PhaseStat label="Success Rate" count="88%" color="bg-emerald-500" />
                     </div>
+
+                    {/* Toolbar - Aligned with Dashboard Toolbelt */}
+                    <motion.div
+                        className="flex items-center justify-between border-b border-slate-200 pb-4"
+                        variants={itemVariants}
+                    >
+                        <div className="flex items-center gap-2">
+                            <Button variant="outline" size="sm" className="h-8 text-xs font-semibold gap-2 border-slate-200 bg-white hover:bg-green-50 hover:border-green-300">
+                                <Filter className="h-3.5 w-3.5 opacity-60" />
+                                Model: All Products
+                            </Button>
+                            <Button variant="outline" size="sm" className="h-8 text-xs font-semibold gap-2 border-slate-200 bg-white hover:bg-green-50 hover:border-green-300">
+                                <SlidersHorizontal className="h-3.5 w-3.5 opacity-60" />
+                                Timeframe: 30 Days
+                            </Button>
+                        </div>
+                        <div className="flex items-center bg-slate-100 p-1 rounded-lg">
+                            <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md bg-white shadow-sm">
+                                <Activity className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md text-slate-400">
+                                <TrendingUp className="h-3.5 w-3.5" />
+                            </Button>
+                        </div>
+                    </motion.div>
 
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                        {/* Pipeline Distribution */}
-                        <Card className="border-border">
-                            <CardHeader>
-                                <CardTitle className="text-sm font-bold uppercase tracking-widest text-muted-foreground">Workload Distribution</CardTitle>
-                            </CardHeader>
-                            <CardContent className="space-y-6">
-                                <DistributionRow
-                                    label="Validation"
-                                    count={validationProducts.length}
-                                    total={products.length}
-                                    color="bg-green-500"
-                                />
-                                <DistributionRow
-                                    label="Build"
-                                    count={buildProducts.length}
-                                    total={products.length}
-                                    color="bg-amber-500"
-                                />
-                                <DistributionRow
-                                    label="Scale"
-                                    count={scaleProducts.length}
-                                    total={products.length}
-                                    color="bg-emerald-500"
-                                />
-                            </CardContent>
-                        </Card>
+                        {/* Phase Distribution Card */}
+                        <motion.div variants={itemVariants}>
+                            <Card className="border-slate-200 shadow-sm rounded-3xl overflow-hidden hover:shadow-xl hover:shadow-green-500/5 transition-all duration-500 h-full">
+                                <CardHeader className="p-8 border-b border-slate-50">
+                                    <h3 className="text-sm font-bold uppercase tracking-widest text-muted-foreground">Asset Distribution</h3>
+                                </CardHeader>
+                                <CardContent className="p-8 space-y-8">
+                                    <DistributionRow
+                                        label="Validation Phase"
+                                        count={validationProducts.length}
+                                        total={safeProducts.length}
+                                        color="bg-green-500"
+                                    />
+                                    <DistributionRow
+                                        label="Build Phase"
+                                        count={buildProducts.length}
+                                        total={safeProducts.length}
+                                        color="bg-amber-500"
+                                    />
+                                    <DistributionRow
+                                        label="Scale Phase"
+                                        count={scaleProducts.length}
+                                        total={safeProducts.length}
+                                        color="bg-emerald-500"
+                                    />
+                                </CardContent>
+                            </Card>
+                        </motion.div>
 
-                        {/* Recent Wins / Bottlenecks */}
-                        <Card className="border-border">
-                            <CardHeader>
-                                <CardTitle className="text-sm font-bold uppercase tracking-widest text-muted-foreground">Strategic Alerts</CardTitle>
-                            </CardHeader>
-                            <CardContent className="space-y-4">
-                                <div className="flex items-start gap-3 p-4 rounded-xl bg-green-50/50 dark:bg-green-950/10 border border-green-100 dark:border-green-900/50">
-                                    <AlertTriangle className="h-5 w-5 text-green-600 shrink-0 mt-0.5" />
-                                    <div>
-                                        <div className="text-sm font-bold text-green-900 dark:text-green-300">Market Validation Gap</div>
-                                        <div className="text-xs text-green-700/80 dark:text-green-400/80 mt-1 leading-relaxed">
-                                            You currently have no products in Stage 2. Consider initiating a new discovery cycle soon.
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className="flex items-start gap-3 p-4 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/10 border border-emerald-100 dark:border-emerald-900/50">
-                                    <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
-                                    <div>
-                                        <div className="text-sm font-bold text-emerald-900 dark:text-emerald-300">Phase Transition Success</div>
-                                        <div className="text-xs text-emerald-700/80 dark:text-emerald-400/80 mt-1 leading-relaxed">
-                                            Stage 4 conversion is at an all-time high. Your MVP building process is optimized.
-                                        </div>
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
+                        {/* Strategic Alerts Card */}
+                        <motion.div variants={itemVariants}>
+                            <Card className="border-slate-200 shadow-sm rounded-3xl overflow-hidden hover:shadow-xl hover:shadow-green-500/5 transition-all duration-500 h-full">
+                                <CardHeader className="p-8 border-b border-slate-50">
+                                    <h3 className="text-sm font-bold uppercase tracking-widest text-muted-foreground">Strategic Observations</h3>
+                                </CardHeader>
+                                <CardContent className="p-8 space-y-4">
+                                    <AlertRow
+                                        icon={AlertTriangle}
+                                        title="Discovery Gap Detected"
+                                        desc="Stage 1 entry rate has slowed. Recommend new problem hypothesis mining."
+                                        type="warning"
+                                    />
+                                    <AlertRow
+                                        icon={CheckCircle2}
+                                        title="Velocity Benchmark Hit"
+                                        desc="Products are moving through build stages 20% faster than monthly median."
+                                        type="success"
+                                    />
+                                </CardContent>
+                            </Card>
+                        </motion.div>
                     </div>
 
-                    {/* Detailed Stage Table Concept */}
-                    <Card className="border-border overflow-hidden">
-                        <div className="p-6 border-b border-border bg-slate-50/50 dark:bg-slate-900/50">
-                            <h3 className="text-sm font-bold uppercase tracking-widest text-muted-foreground">Portfolio Breakdown</h3>
+                    {/* Global Asset Table - Dashboard List Style */}
+                    <Card className="border-slate-200 shadow-sm rounded-3xl overflow-hidden transition-all duration-500 hover:shadow-xl hover:shadow-green-500/5">
+                        <div className="p-6 border-b border-slate-50 bg-slate-50/50 flex items-center justify-between">
+                            <h3 className="text-sm font-bold uppercase tracking-widest text-muted-foreground">Workload Ledger</h3>
+                            <Badge variant="outline" className="text-[10px] font-bold border-slate-200">{safeProducts.length} Assets</Badge>
                         </div>
                         <div className="overflow-x-auto">
                             <table className="w-full text-left">
-                                <thead className="border-b border-border bg-slate-50/30 dark:bg-slate-900/10 text-[10px] uppercase font-bold tracking-widest text-muted-foreground/70">
+                                <thead className="border-b border-slate-100 bg-white text-[10px] uppercase font-bold tracking-[0.2em] text-slate-400">
                                     <tr>
-                                        <th className="px-6 py-4">Product</th>
-                                        <th className="px-6 py-4">Current Phase</th>
-                                        <th className="px-6 py-4">Status</th>
-                                        <th className="px-6 py-4 text-right">Progress</th>
+                                        <th className="px-8 py-5">Product Workspace</th>
+                                        <th className="px-8 py-5">Active Phase</th>
+                                        <th className="px-8 py-5">Stage Level</th>
+                                        <th className="px-8 py-5 text-right">Maturity</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-border">
-                                    {products.map((p) => (
-                                        <tr key={p.id} className="text-sm hover:bg-slate-50/50 dark:hover:bg-slate-900/20 transition-colors">
-                                            <td className="px-6 py-4 font-bold">{p.name}</td>
-                                            <td className="px-6 py-4 text-xs font-medium">
-                                                {p.currentStage <= 3 ? "Validation" : p.currentStage <= 6 ? "Build" : "Scale"}
+                                <tbody className="divide-y divide-slate-50">
+                                    {safeProducts.map((p) => (
+                                        <tr key={p.id} className="text-sm hover:bg-slate-50/80 transition-all cursor-default group">
+                                            <td className="px-8 py-4 font-bold group-hover:text-green-600 transition-colors">{p.name}</td>
+                                            <td className="px-8 py-4">
+                                                <div className="flex items-center gap-2">
+                                                    <span className={cn(
+                                                        "h-1.5 w-1.5 rounded-full",
+                                                        p.currentStage <= 3 ? "bg-green-500" :
+                                                            p.currentStage <= 6 ? "bg-amber-500" : "bg-emerald-500"
+                                                    )} />
+                                                    <span className="text-[11px] font-bold uppercase tracking-wider opacity-70">
+                                                        {p.currentStage <= 3 ? "Validation" : p.currentStage <= 6 ? "Build" : "Scale"}
+                                                    </span>
+                                                </div>
                                             </td>
-                                            <td className="px-6 py-4">
-                                                <Badge variant="outline" className="text-[10px] uppercase tracking-tighter">Stage {p.currentStage}</Badge>
+                                            <td className="px-8 py-4">
+                                                <Badge variant="outline" className="text-[10px] font-bold border-slate-200">Level {p.currentStage}</Badge>
                                             </td>
-                                            <td className="px-6 py-4 text-right font-mono text-xs opacity-60">
-                                                {Math.round((p.currentStage / 9) * 100)}%
+                                            <td className="px-8 py-4 text-right">
+                                                <div className="flex items-center justify-end gap-3">
+                                                    <div className="w-12 h-1 bg-slate-100 rounded-full overflow-hidden">
+                                                        <div
+                                                            className="h-full bg-green-500"
+                                                            style={{ width: `${(p.currentStage / 9) * 100}%` }}
+                                                        />
+                                                    </div>
+                                                    <span className="font-mono text-[11px] font-black tabular-nums opacity-40">
+                                                        {Math.round((p.currentStage / 9) * 100)}%
+                                                    </span>
+                                                </div>
                                             </td>
                                         </tr>
                                     ))}
@@ -195,26 +246,84 @@ export default function PhaseSummaryPage() {
                             </table>
                         </div>
                     </Card>
-                </div>
+
+                    {/* Efficiency Footer - 1:1 with Stack/Dashboard */}
+                    <motion.div className="pt-8" variants={itemVariants}>
+                        <Card className="border-none bg-slate-900 text-white rounded-[2rem] overflow-hidden shadow-xl relative group">
+                            <div className="absolute inset-0 bg-gradient-to-r from-green-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none" />
+                            <CardContent className="p-10 flex flex-col md:flex-row items-center gap-8 justify-between relative z-10">
+                                <div className="space-y-4 max-w-xl">
+                                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/10 text-[10px] font-black uppercase tracking-widest text-green-400">
+                                        <TrendingUp className="h-3 w-3" /> System Maturity Audit
+                                    </div>
+                                    <h2 className="text-3xl font-bold tracking-tight leading-tight">
+                                        Your operating rhythm is <span className="text-green-400 underline underline-offset-4 decoration-2">predictable.</span>
+                                    </h2>
+                                    <p className="text-sm font-medium text-slate-400 leading-relaxed italic">
+                                        Total portfolio velocity is currently benchmarking in the top 15% of systematic builders. No governance bottlenecks detected in the last cycle.
+                                    </p>
+                                </div>
+                                <Button className="bg-white hover:bg-green-500 text-slate-900 hover:text-white rounded-xl h-14 px-8 text-xs font-black uppercase tracking-widest transition-all shadow-lg min-w-[220px]">
+                                    Deep Analysis
+                                </Button>
+                            </CardContent>
+                        </Card>
+                    </motion.div>
+                </motion.div>
             </main>
+        </motion.div>
+    );
+}
+
+function PhaseStat({ label, count, color }: { label: string, count: string, color: string }) {
+    return (
+        <div className="p-4 border border-border rounded-xl bg-slate-50/50 flex items-center justify-between">
+            <div className="space-y-1">
+                <div className="text-[10px] items-center font-bold text-muted-foreground uppercase tracking-widest flex gap-2">
+                    <span className={cn("inline-block w-1.5 h-1.5 rounded-full", color)} />
+                    {label}
+                </div>
+                <div className="text-xl font-bold">{count}</div>
+            </div>
         </div>
     );
 }
 
 function DistributionRow({ label, count, total, color }: { label: string, count: number, total: number, color: string }) {
     const percentage = total > 0 ? (count / total) * 100 : 0;
-
     return (
-        <div className="space-y-2">
-            <div className="flex justify-between items-center text-sm">
+        <div className="space-y-3">
+            <div className="flex justify-between items-center text-xs">
                 <span className="font-bold tracking-tight">{label}</span>
-                <span className="text-muted-foreground font-medium">{count} Workspaces</span>
+                <span className="text-muted-foreground font-medium uppercase tracking-widest text-[9px]">{count} Workspaces</span>
             </div>
-            <div className="h-2 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                <div
-                    className={cn("h-full transition-all duration-1000", color)}
-                    style={{ width: `${percentage}%` }}
+            <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                <motion.div
+                    className={cn("h-full", color)}
+                    initial={{ width: 0 }}
+                    animate={{ width: `${percentage}%` }}
+                    transition={{ duration: 1.5, ease: "easeOut" }}
                 />
+            </div>
+        </div>
+    );
+}
+
+function AlertRow({ icon: Icon, title, desc, type }: { icon: any, title: string, desc: string, type: 'warning' | 'success' }) {
+    return (
+        <div className={cn(
+            "flex items-start gap-4 p-5 rounded-2xl border",
+            type === 'warning' ? "bg-amber-50/50 border-amber-100 text-amber-900" : "bg-green-50/50 border-green-100 text-green-900"
+        )}>
+            <div className={cn(
+                "h-8 w-8 rounded-lg flex items-center justify-center shrink-0",
+                type === 'warning' ? "bg-amber-100" : "bg-green-100"
+            )}>
+                <Icon className="h-4 w-4" />
+            </div>
+            <div>
+                <h4 className="text-sm font-bold leading-none mb-1.5">{title}</h4>
+                <p className="text-[11px] font-medium leading-relaxed opacity-70">{desc}</p>
             </div>
         </div>
     );

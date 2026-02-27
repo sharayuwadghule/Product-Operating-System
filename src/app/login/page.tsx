@@ -1,31 +1,41 @@
 'use client';
 
+import { createBrowserClient } from '@supabase/ssr'
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useProductStore } from '@/lib/store';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Layers, ArrowRight, Zap, Quote } from 'lucide-react';
+import { Layers, ArrowRight, Quote } from 'lucide-react';
 import Link from 'next/link';
 
 export default function LoginPage() {
     const router = useRouter();
-    const login = useProductStore((state) => state.login);
+    const [supabase] = useState(() => createBrowserClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+    ))
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [isLoading, setIsLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
 
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault();
         setIsLoading(true);
+        setError(null);
 
-        // Simulate network delay for effect
-        setTimeout(() => {
-            login();
+        const { error } = await supabase.auth.signInWithPassword({
+            email,
+            password,
+        });
+
+        if (error) {
+            setError(error.message);
             setIsLoading(false);
+        } else {
             router.push('/dashboard');
-        }, 800);
+        }
     };
 
     return (

@@ -1,9 +1,12 @@
 'use client';
 
-import { useProductStore } from '@/lib/store';
+import { useProducts } from '@/lib/hooks/useProducts';
 import { StageSidebar } from '@/components/StageSidebar';
 import { StageContent } from '@/components/StageContent';
 import { Sidebar } from '@/components/Sidebar';
+import { DecisionLog } from '@/components/DecisionLog';
+import { WeeklyReview } from '@/components/WeeklyReview';
+import { MetricsTracker } from '@/components/MetricsTracker';
 import { stages } from '@/lib/stages_data';
 import { useParams, useRouter } from 'next/navigation';
 import { useState, useEffect } from 'react';
@@ -12,12 +15,15 @@ import {
     ArrowLeft,
     Share2,
     MoreVertical,
-    ExternalLink,
     Check,
-    Copy,
     Trash2,
     Edit3,
-    Archive
+    Archive,
+    ShieldCheck,
+    Zap,
+    Calendar,
+    TrendingUp,
+    Layout
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -38,28 +44,22 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 
+type ViewMode = 'methodology' | 'governance';
+type GovernanceTab = 'decisions' | 'reviews' | 'metrics';
+
 export default function ProductWorkspacePage() {
     const params = useParams();
     const router = useRouter();
     const productId = params.id as string;
 
-    const [hydrated, setHydrated] = useState(false);
-    const isAuthenticated = useProductStore((state) => state.isAuthenticated);
-    const deleteProduct = useProductStore((state) => state.deleteProduct);
-    const renameProduct = useProductStore((state) => state.renameProduct);
+    const { products, isLoading: productsLoading, deleteProduct, renameProduct } = useProducts();
+    const product = products?.find(p => p.id === productId);
 
+    const [viewMode, setViewMode] = useState<ViewMode>('methodology');
+    const [govTab, setGovTab] = useState<GovernanceTab>('reviews');
     const [isRenameOpen, setIsRenameOpen] = useState(false);
     const [newName, setNewName] = useState('');
     const [copied, setCopied] = useState(false);
-
-    useEffect(() => {
-        setHydrated(true);
-        if (!isAuthenticated) {
-            router.push('/login');
-        }
-    }, [isAuthenticated, router]);
-
-    const product = useProductStore((state) => state.products.find(p => p.id === productId));
     const [selectedStageId, setSelectedStageId] = useState<number | null>(null);
 
     useEffect(() => {
@@ -69,21 +69,30 @@ export default function ProductWorkspacePage() {
         }
     }, [product, selectedStageId]);
 
-    if (!hydrated || !isAuthenticated) return null;
+    if (productsLoading) {
+        return (
+            <div className="flex h-screen bg-background items-center justify-center">
+                <div className="flex flex-col items-center gap-6">
+                    <div className="w-12 h-12 border-4 border-slate-900 border-t-emerald-500 rounded-full animate-spin"></div>
+                    <p className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-500">Accessing Secure Workspace...</p>
+                </div>
+            </div>
+        );
+    }
 
     if (!product) {
         return (
             <div className="flex h-screen bg-background items-center justify-center p-10 text-center">
-                <div className="space-y-6 max-w-sm">
-                    <div className="h-16 w-16 bg-slate-100 dark:bg-slate-900 rounded-3xl flex items-center justify-center mx-auto">
-                        <ArrowLeft className="h-8 w-8 text-muted-foreground" />
+                <div className="space-y-8 max-w-sm">
+                    <div className="h-20 w-20 bg-slate-100 dark:bg-slate-900 rounded-[2.5rem] flex items-center justify-center mx-auto border-2 border-slate-200">
+                        <ShieldCheck className="h-10 w-10 text-slate-400" />
                     </div>
                     <div>
-                        <h1 className="text-2xl font-black tracking-tight mb-2">Workspace missing</h1>
-                        <p className="text-muted-foreground text-sm">We couldn't find the product workspace you're looking for.</p>
+                        <h1 className="text-3xl font-black tracking-tight mb-2 uppercase italic">Workspace Missing</h1>
+                        <p className="text-slate-500 font-bold text-sm leading-relaxed">The requested product entity could not be verified in the primary database.</p>
                     </div>
-                    <Button onClick={() => router.push('/dashboard')} variant="outline" className="w-full font-bold">
-                        Back to Dashboard
+                    <Button onClick={() => router.push('/dashboard')} className="w-full h-14 rounded-2xl bg-slate-900 text-white font-black uppercase tracking-widest shadow-xl">
+                        Return to Command Center
                     </Button>
                 </div>
             </div>
@@ -98,16 +107,16 @@ export default function ProductWorkspacePage() {
         setTimeout(() => setCopied(false), 2000);
     };
 
-    const handleDelete = () => {
+    const handleDelete = async () => {
         if (confirm("Are you sure you want to delete this workspace? This cannot be undone.")) {
-            deleteProduct(productId);
+            await deleteProduct.mutateAsync(productId);
             router.push('/dashboard');
         }
     };
 
-    const handleRename = () => {
+    const handleRename = async () => {
         if (!newName.trim()) return;
-        renameProduct(productId, newName);
+        await renameProduct.mutateAsync({ id: productId, name: newName });
         setIsRenameOpen(false);
     };
 
@@ -117,48 +126,77 @@ export default function ProductWorkspacePage() {
 
             <main className="flex-1 pl-64 flex flex-col h-screen overflow-hidden">
                 {/* Header */}
-                <header className="h-16 border-b border-border flex items-center justify-between px-8 bg-background/80 backdrop-blur-sm z-30 shrink-0">
-                    <div className="flex items-center gap-4 min-w-0">
-                        <Button variant="ghost" size="icon" onClick={() => router.push('/dashboard')} className="h-8 w-8 hover:bg-slate-100 dark:hover:bg-slate-900">
-                            <ArrowLeft className="h-4 w-4" />
+                <header className="h-20 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between px-10 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md z-40 shrink-0 shadow-sm">
+                    <div className="flex items-center gap-6 min-w-0">
+                        <Button variant="ghost" size="icon" onClick={() => router.push('/dashboard')} className="h-10 w-10 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-900">
+                            <ArrowLeft className="h-5 w-5" />
                         </Button>
-                        <div className="h-4 w-px bg-border" />
-                        <h1 className="font-bold text-base truncate">{product.name}</h1>
-                        <Badge variant="secondary" className="text-[10px] uppercase font-bold px-2 py-0 h-4 rounded-full tracking-tighter shrink-0">
-                            Stage {product.currentStage}
-                        </Badge>
+                        <div className="h-6 w-px bg-slate-200 dark:bg-slate-800" />
+                        <div className="flex flex-col">
+                            <h1 className="font-black text-lg tracking-tight truncate uppercase italic">{product.name}</h1>
+                            <div className="flex items-center gap-2">
+                                <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">{viewMode === 'methodology' ? 'Phase' : 'Governance'} Mode</span>
+                                <div className="h-1 w-1 rounded-full bg-slate-300" />
+                                <span className="text-[9px] font-black uppercase tracking-widest text-emerald-500">Stage {product.currentStage}</span>
+                            </div>
+                        </div>
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-4">
+                        <div className="bg-slate-100 dark:bg-slate-900 p-1.5 rounded-2xl flex border border-slate-200/50 dark:border-slate-800/50 mr-4">
+                            <Button
+                                variant={viewMode === 'methodology' ? 'default' : 'ghost'}
+                                size="sm"
+                                onClick={() => setViewMode('methodology')}
+                                className={cn(
+                                    "h-9 rounded-xl font-black text-[10px] uppercase tracking-widest gap-2 transition-all duration-300",
+                                    viewMode === 'methodology' ? "bg-white text-slate-900 shadow-md border border-slate-200 dark:bg-slate-800 dark:text-white" : "text-slate-500"
+                                )}
+                            >
+                                <Layout className="h-3.5 w-3.5" /> Methodology
+                            </Button>
+                            <Button
+                                variant={viewMode === 'governance' ? 'default' : 'ghost'}
+                                size="sm"
+                                onClick={() => setViewMode('governance')}
+                                className={cn(
+                                    "h-9 rounded-xl font-black text-[10px] uppercase tracking-widest gap-2 transition-all duration-300",
+                                    viewMode === 'governance' ? "bg-white text-slate-900 shadow-md border border-slate-200 dark:bg-slate-800 dark:text-white" : "text-slate-500"
+                                )}
+                            >
+                                <ShieldCheck className="h-3.5 w-3.5" /> Operations
+                            </Button>
+                        </div>
+
                         <Button
                             onClick={handleCopyLink}
                             variant="outline"
                             size="sm"
-                            className="h-8 text-[11px] font-bold gap-2 px-3 border-border transition-all"
+                            className="h-10 text-[10px] font-black uppercase tracking-widest gap-2 px-5 border-2 rounded-xl transition-all hover:bg-slate-50"
                         >
-                            {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Share2 className="h-3.5 w-3.5" />}
-                            {copied ? "Copied" : "Share"}
+                            {copied ? <Check className="h-4 w-4 text-emerald-500" /> : <Share2 className="h-4 w-4" />}
+                            {copied ? "Link Copied" : "Share Point"}
                         </Button>
 
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-slate-100 dark:hover:bg-slate-900">
-                                    <MoreVertical className="h-4 w-4 text-muted-foreground" />
+                                <Button variant="ghost" size="icon" className="h-10 w-10 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-900 border-2 border-transparent hover:border-slate-200 transition-all">
+                                    <MoreVertical className="h-5 w-5 text-slate-400" />
                                 </Button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-48 p-1 rounded-xl shadow-xl border-border bg-popover">
-                                <DropdownMenuItem onClick={() => setIsRenameOpen(true)} className="gap-2 font-medium rounded-lg">
-                                    <Edit3 className="h-3.5 w-3.5 opacity-60" /> Rename Workspace
+                            <DropdownMenuContent align="end" className="w-56 p-2 rounded-2xl shadow-2xl border-2 border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-950">
+                                <DropdownMenuItem onClick={() => setIsRenameOpen(true)} className="gap-3 font-bold text-xs p-3 rounded-xl">
+                                    <Edit3 className="h-4 w-4 opacity-60 text-emerald-500" /> Rename Identity
                                 </DropdownMenuItem>
-                                <DropdownMenuItem className="gap-2 font-medium rounded-lg opacity-50 cursor-not-allowed">
-                                    <Archive className="h-3.5 w-3.5 opacity-60" /> Archive Product
+                                <DropdownMenuItem className="gap-3 font-bold text-xs p-3 rounded-xl opacity-40 cursor-not-allowed">
+                                    <Archive className="h-4 w-4 opacity-60" /> Freeze Workspace
                                 </DropdownMenuItem>
-                                <DropdownMenuSeparator className="bg-border/50" />
+                                <DropdownMenuSeparator className="my-2 bg-slate-100 dark:bg-slate-800" />
                                 <DropdownMenuItem
                                     onClick={handleDelete}
-                                    className="gap-2 font-medium rounded-lg text-rose-500 focus:text-rose-600 focus:bg-rose-50 dark:focus:bg-rose-950/20"
+                                    className="gap-3 font-bold text-xs p-3 rounded-xl text-rose-500 focus:text-rose-600 focus:bg-rose-50"
                                 >
-                                    <Trash2 className="h-3.5 w-3.5" /> Delete Workspace
+                                    <Trash2 className="h-4 w-4" /> Purge Workspace
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
@@ -166,27 +204,74 @@ export default function ProductWorkspacePage() {
                 </header>
 
                 <div className="flex-1 flex overflow-hidden">
-                    {/* Stage Navigator (Inner Sidebar) */}
-                    <aside className="w-64 border-r border-border flex flex-col shrink-0 bg-slate-50/30 dark:bg-slate-900/10">
-                        <div className="p-5 border-b border-border">
-                            <div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60 mb-1">Methodology</div>
-                            <h4 className="text-sm font-bold tracking-tight">Systematic Flow</h4>
+                    {/* Inner Sidebar */}
+                    <aside className="w-72 border-r-2 border-slate-100 dark:border-slate-800 flex flex-col shrink-0 bg-slate-50/20 dark:bg-slate-950/20">
+                        {viewMode === 'methodology' ? (
+                            <>
+                                <div className="p-8 border-b border-slate-100 dark:border-slate-800">
+                                    <div className="text-[9px] font-black uppercase tracking-[0.3em] text-slate-400 mb-2">Stage Mapping</div>
+                                    <h4 className="text-base font-black tracking-tight uppercase italic text-slate-900 dark:text-slate-50">Industrial Lifecycle</h4>
+                                </div>
+                                <StageSidebar
+                                    productId={product.id}
+                                    currentStageNumber={selectedStageId || product.currentStage}
+                                    onSelectStage={(id) => setSelectedStageId(id)}
+                                />
+                            </>
+                        ) : (
+                            <>
+                                <div className="p-8 border-b border-slate-100 dark:border-slate-800">
+                                    <div className="text-[9px] font-black uppercase tracking-[0.3em] text-slate-400 mb-2">Operation Controls</div>
+                                    <h4 className="text-base font-black tracking-tight uppercase italic text-slate-900 dark:text-slate-50">CEO Rhythm</h4>
+                                </div>
+                                <div className="p-4 space-y-2">
+                                    <GovTabButton
+                                        active={govTab === 'reviews'}
+                                        onClick={() => setGovTab('reviews')}
+                                        icon={<Calendar className="h-5 w-5" />}
+                                        label="Weekly Review"
+                                    />
+                                    <GovTabButton
+                                        active={govTab === 'metrics'}
+                                        onClick={() => setGovTab('metrics')}
+                                        icon={<TrendingUp className="h-5 w-5" />}
+                                        label="Growth Metrics"
+                                    />
+                                    <GovTabButton
+                                        active={govTab === 'decisions'}
+                                        onClick={() => setGovTab('decisions')}
+                                        icon={<Zap className="h-5 w-5" />}
+                                        label="Decision Log"
+                                    />
+                                </div>
+                            </>
+                        )}
+                        <div className="mt-auto p-8 border-t border-slate-100 dark:border-slate-800">
+                            <div className="p-5 bg-slate-900 dark:bg-emerald-500 rounded-3xl text-center space-y-1 shadow-lg shadow-black/10">
+                                <div className="text-[10px] font-black text-white/50 uppercase tracking-widest">Global Status</div>
+                                <div className="text-xs font-black text-white uppercase italic">Industrial Asset</div>
+                            </div>
                         </div>
-                        <StageSidebar
-                            productId={product.id}
-                            currentStageNumber={product.currentStage}
-                            onSelectStage={(id) => setSelectedStageId(id)}
-                        />
                     </aside>
 
-                    {/* Stage Canvas (Primary View) */}
-                    <div className="flex-1 overflow-y-auto bg-background/50">
-                        {selectedStage ? (
-                            <StageContent productId={product.id} stage={selectedStage} />
+                    {/* Content Area */}
+                    <div className="flex-1 overflow-y-auto bg-slate-50/10 dark:bg-transparent scrollbar-hide">
+                        {viewMode === 'methodology' ? (
+                            selectedStage ? (
+                                <StageContent productId={product.id} stage={selectedStage} />
+                            ) : (
+                                <div className="h-full flex flex-col items-center justify-center text-slate-300 dark:text-slate-800 space-y-6">
+                                    <div className="h-24 w-24 rounded-[3rem] border-4 border-dashed border-slate-200 dark:border-slate-800 flex items-center justify-center animate-pulse">
+                                        <Layout className="h-10 w-10" />
+                                    </div>
+                                    <p className="text-xs font-black uppercase tracking-[0.3em] opacity-40">Select Operational Life Stage</p>
+                                </div>
+                            )
                         ) : (
-                            <div className="h-full flex flex-col items-center justify-center text-muted-foreground space-y-4">
-                                <BoxIcon className="h-10 w-10 opacity-20" />
-                                <p className="text-sm font-medium opacity-50 uppercase tracking-widest">Select a lifecycle stage</p>
+                            <div className="h-full animate-in fade-in slide-in-from-right-4 duration-500">
+                                {govTab === 'reviews' && <WeeklyReview productId={product.id} />}
+                                {govTab === 'metrics' && <MetricsTracker productId={product.id} />}
+                                {govTab === 'decisions' && <DecisionLog productId={product.id} />}
                             </div>
                         )}
                     </div>
@@ -195,24 +280,26 @@ export default function ProductWorkspacePage() {
 
             {/* Rename Dialog */}
             <Dialog open={isRenameOpen} onOpenChange={setIsRenameOpen}>
-                <DialogContent className="sm:max-w-[400px] border-border rounded-xl">
-                    <DialogHeader>
-                        <DialogTitle className="font-bold">Rename Workspace</DialogTitle>
+                <DialogContent className="sm:max-w-[450px] border-2 border-slate-100 dark:border-slate-800 rounded-[2rem] p-8">
+                    <DialogHeader className="mb-6">
+                        <DialogTitle className="text-2xl font-black italic uppercase tracking-tighter">Modify Asset Identity</DialogTitle>
                     </DialogHeader>
-                    <div className="py-4">
-                        <Label htmlFor="rename" className="text-[10px] font-bold uppercase tracking-widest opacity-60 mb-2 block">New Identity</Label>
-                        <Input
-                            id="rename"
-                            value={newName}
-                            onChange={(e) => setNewName(e.target.value)}
-                            onKeyDown={(e) => e.key === 'Enter' && handleRename()}
-                            className="h-11 rounded-lg"
-                            autoFocus
-                        />
+                    <div className="space-y-6">
+                        <div className="space-y-3">
+                            <Label htmlFor="rename" className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">New Product Signature</Label>
+                            <Input
+                                id="rename"
+                                value={newName}
+                                onChange={(e) => setNewName(e.target.value)}
+                                onKeyDown={(e) => e.key === 'Enter' && handleRename()}
+                                className="h-14 rounded-2xl border-2 border-slate-100 font-black text-lg focus:ring-emerald-500/20"
+                                autoFocus
+                            />
+                        </div>
                     </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setIsRenameOpen(false)} className="rounded-lg font-bold">Cancel</Button>
-                        <Button onClick={handleRename} className="rounded-lg font-bold">Rename Product</Button>
+                    <DialogFooter className="mt-10 sm:justify-start gap-4">
+                        <Button onClick={handleRename} className="flex-1 h-14 rounded-xl bg-slate-900 dark:bg-emerald-500 text-white font-black uppercase tracking-widest shadow-xl">Confirm Rename</Button>
+                        <Button variant="outline" onClick={() => setIsRenameOpen(false)} className="h-14 px-8 rounded-xl font-bold border-2">Cancel</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
@@ -220,8 +307,21 @@ export default function ProductWorkspacePage() {
     );
 }
 
-function BoxIcon({ className }: { className?: string }) {
+function GovTabButton({ active, onClick, icon, label }: { active: boolean, onClick: () => void, icon: React.ReactNode, label: string }) {
     return (
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" /><path d="m3.3 7 8.7 5 8.7-5" /><path d="M12 22V12" /></svg>
-    )
+        <button
+            onClick={onClick}
+            className={cn(
+                "flex items-center w-full p-4 rounded-2xl text-left transition-all duration-300 group",
+                active
+                    ? "bg-slate-900 text-white shadow-xl shadow-slate-900/10 dark:bg-emerald-500"
+                    : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900"
+            )}
+        >
+            <div className={cn("mr-4 flex items-center justify-center transition-colors", active ? "text-emerald-400 dark:text-white" : "text-slate-300 group-hover:text-slate-900")}>
+                {icon}
+            </div>
+            <span className={cn("text-[12px] uppercase tracking-tight font-black", active ? "opacity-100" : "opacity-70")}>{label}</span>
+        </button>
+    );
 }

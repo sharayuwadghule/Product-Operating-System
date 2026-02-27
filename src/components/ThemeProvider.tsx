@@ -1,6 +1,6 @@
 'use client';
 
-import { useProductStore } from '@/lib/store';
+import { useSettings } from '@/lib/hooks/useSettings';
 import { useEffect, useState } from 'react';
 
 export const accentColorMap: Record<string, { light: string, dark: string }> = {
@@ -13,7 +13,7 @@ export const accentColorMap: Record<string, { light: string, dark: string }> = {
 };
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-    const settings = useProductStore((state) => state.settings);
+    const { settings } = useSettings();
     const [hydrated, setHydrated] = useState(false);
 
     useEffect(() => {
@@ -21,7 +21,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }, []);
 
     useEffect(() => {
-        if (!hydrated) return;
+        if (!hydrated || !settings) return;
         const root = window.document.documentElement;
 
         // Theme logic
@@ -38,7 +38,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         root.style.setProperty('--primary', `oklch(${oklchValue})`);
         root.style.setProperty('--ring', `oklch(${oklchValue})`);
 
-    }, [settings.appearance.theme, settings.appearance.accentColor, hydrated]);
+    }, [settings?.appearance.theme, settings?.appearance.accentColor, hydrated]);
 
     return <>{children}</>;
 }
