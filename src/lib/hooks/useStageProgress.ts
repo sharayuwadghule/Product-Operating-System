@@ -11,6 +11,18 @@ export interface StageProgressView {
     artifacts: Record<string, any>
 }
 
+function createDefaultProgress() {
+    const progress: Record<number, StageProgressView> = {}
+    for (let i = 1; i <= 9; i++) {
+        progress[i] = {
+            status: 'locked',
+            checklist: {},
+            artifacts: {}
+        }
+    }
+    return progress
+}
+
 export function useStageProgress(productId: string) {
     const queryClient = useQueryClient()
     const [supabase] = useState(() => createBrowserClient(
@@ -18,90 +30,94 @@ export function useStageProgress(productId: string) {
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
     ))
 
-    const { data: stages, isLoading } = useQuery({
+    const { data: stages, isLoading, error } = useQuery({
         queryKey: ['stage-progress', productId],
         queryFn: async () => {
-            // Fetch stage progress history
-            const { data: historyData, error: historyError } = await supabase
-                .from('stage_progress')
-                .select('*')
-                .eq('product_id', productId)
+            if (!productId) return createDefaultProgress()
 
-            if (historyError) throw historyError
+            try {
+                // Fetch stage progress history from product_stages
+                const { data: historyData, error: historyError } = await supabase
+                    .from('product_stages')
+                    .select('*')
+                    .eq('product_id', productId)
 
-            // Fetch artifacts (which now contain our flexible tool data)
-            const { data: artifactsData, error: artifactsError } = await supabase
-                .from('artifacts')
-                .select('*')
-                .eq('product_id', productId)
-
-            if (artifactsError) throw artifactsError
-
-            // Reconstruct the stage state
-            const progress: Record<number, StageProgressView> = {}
-
-            // Initialize all possible 9 stages as locked by default
-            for (let i = 1; i <= 9; i++) {
-                progress[i] = {
-                    status: 'locked',
-                    checklist: {},
-                    artifacts: {}
+                if (historyError && historyError.code !== '42P01') {
+                    throw new Error(historyError.message || 'Failed to fetch stage history')
                 }
+
+                // Fetch artifacts from stage_artifacts
+                const { data: artifactsData, error: artifactsError } = await supabase
+                    .from('stage_artifacts')
+                    .select('*')
+                    .eq('product_id', productId)
+
+                if (artifactsError && artifactsError.code !== '42P01') {
+                    throw new Error(artifactsError.message || 'Failed to fetch stage artifacts')
+                }
+
+                // Reconstruct the stage state
+                const progress = createDefaultProgress()
+
+                // Map historical records
+                historyData?.forEach((record: any) => {
+                    progress[record.stage_number] = {
+                        ...progress[record.stage_number],
+                        status: record.status,
+                        entryDate: record.started_at,
+                        exitDate: record.completed_at
+                    }
+                })
+
+                // Map artifacts
+                artifactsData?.forEach((art: any) => {
+                    const stageNum = art.stage_number
+                    if (progress[stageNum]) {
+                        if (art.artifact_type === 'checklist') {
+                            progress[stageNum].checklist = art.content || {}
+                        } else {
+                            progress[stageNum].artifacts[art.artifact_type] = art.content || {}
+                        }
+                    }
+                })
+
+                return progress
+            } catch (err: any) {
+                console.error('Stage progress fetch error:', err?.message || err)
+                return createDefaultProgress()
             }
-
-            // Map historical records
-            historyData?.forEach((record: any) => {
-                progress[record.stage_number] = {
-                    ...progress[record.stage_number],
-                    status: record.status,
-                    entryDate: record.entry_date,
-                    exitDate: record.exit_date
-                }
-            })
-
-            // Map artifacts (Stage tools store their JSON here)
-            artifactsData?.forEach((art: any) => {
-                const stageNum = art.stage_number
-                // If it's a tool artifact, we store it in artifacts map
-                // If it's a checklist artifact (custom type), we map to checklist
-                if (art.artifact_type === 'checklist') {
-                    progress[stageNum].checklist = art.content || {}
-                } else {
-                    progress[stageNum].artifacts[art.artifact_type] = art.content || {}
-                }
-            })
-
-            return progress
-        }
+        },
+        enabled: !!productId
     })
 
     const updateStageStatus = useMutation({
         mutationFn: async ({ stageNumber, status }: { stageNumber: number, status: 'in_progress' | 'completed' | 'failed' }) => {
-            const entry: Partial<IStageProgress> = {
+            const entry: any = {
                 product_id: productId,
                 stage_number: stageNumber,
                 status: status
             }
 
-            if (status === 'completed' || status === 'failed') {
-                (entry as any).exit_date = new Date().toISOString()
-            }
+            if (status === 'in_progress') entry.started_at = new Date().toISOString()
+            if (status === 'completed' || status === 'failed') entry.completed_at = new Date().toISOString()
 
-            const { error } = await supabase
-                .from('stage_progress')
+            const { error: upsertError } = await supabase
+                .from('product_stages')
                 .upsert(entry, { onConflict: 'product_id,stage_number' })
 
-            if (error) throw error
+            if (upsertError) {
+                throw new Error(upsertError.message || 'Failed to update stage status')
+            }
 
-            // Log the decision automatically if it's a major transition
             if (status === 'completed' || status === 'failed') {
-                await supabase.from('decisions').insert([{
+                const { error: decisionError } = await supabase.from('decisions').insert([{
                     product_id: productId,
                     stage_number: stageNumber,
                     decision_type: status === 'completed' ? 'exit_stage' : 'kill',
                     rationale: `Stage ${stageNumber} marked as ${status} via system gate.`,
                     metrics_context: {}
                 }])
+                if (decisionError) console.error('Failed to log decision:', decisionError.message)
             }
         },
         onSuccess: () => {
@@ -112,17 +128,16 @@ export function useStageProgress(productId: string) {
 
     const toggleChecklistItem = useMutation({
         mutationFn: async ({ stageNumber, description, isCompleted }: { stageNumber: number, description: string, isCompleted: boolean }) => {
-            // Get current checklist artifact
             const { data: existing } = await supabase
-                .from('artifacts')
+                .from('stage_artifacts')
                 .select('*')
                 .match({ product_id: productId, stage_number: stageNumber, artifact_type: 'checklist' })
-                .single()
+                .maybeSingle()
 
             const newContent = existing ? { ...existing.content, [description]: isCompleted } : { [description]: isCompleted }
 
-            const { error } = await supabase
-                .from('artifacts')
+            const { error: upsertError } = await supabase
+                .from('stage_artifacts')
                 .upsert({
                     product_id: productId,
                     stage_number: stageNumber,
@@ -131,7 +146,9 @@ export function useStageProgress(productId: string) {
                     updated_at: new Date().toISOString()
                 }, { onConflict: 'product_id,stage_number,artifact_type' })
 
-            if (error) throw error
+            if (upsertError) {
+                throw new Error(upsertError.message || 'Failed to toggle checklist')
+            }
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['stage-progress', productId] })
@@ -140,8 +157,8 @@ export function useStageProgress(productId: string) {
 
     const updateArtifact = useMutation({
         mutationFn: async ({ stageNumber, artifactType, content }: { stageNumber: number, artifactType: string, content: any }) => {
-            const { error } = await supabase
-                .from('artifacts')
+            const { error: upsertError } = await supabase
+                .from('stage_artifacts')
                 .upsert({
                     product_id: productId,
                     stage_number: stageNumber,
@@ -150,7 +167,9 @@ export function useStageProgress(productId: string) {
                     updated_at: new Date().toISOString()
                 }, { onConflict: 'product_id,stage_number,artifact_type' })
 
-            if (error) throw error
+            if (upsertError) {
+                throw new Error(upsertError.message || 'Failed to update artifact')
+            }
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['stage-progress', productId] })
@@ -159,15 +178,13 @@ export function useStageProgress(productId: string) {
 
     const completeStage = useMutation({
         mutationFn: async ({ stageNumber, rationale }: { stageNumber: number, rationale?: string }) => {
-            // 1. Mark current stage as completed
             const { error: finishError } = await supabase
-                .from('stage_progress')
-                .update({ status: 'completed', exit_date: new Date().toISOString() })
+                .from('product_stages')
+                .update({ status: 'completed', completed_at: new Date().toISOString() })
                 .match({ product_id: productId, stage_number: stageNumber })
 
-            if (finishError) throw finishError
+            if (finishError) throw new Error(finishError.message || 'Failed to finish stage')
 
-            // 2. Log the Decision
             await supabase.from('decisions').insert([{
                 product_id: productId,
                 stage_number: stageNumber,
@@ -176,25 +193,22 @@ export function useStageProgress(productId: string) {
                 metrics_context: {}
             }])
 
-            // 3. Open next stage
             const nextStage = stageNumber + 1
             if (nextStage <= 9) {
                 await supabase
-                    .from('stage_progress')
+                    .from('product_stages')
                     .upsert({
                         product_id: productId,
                         stage_number: nextStage,
                         status: 'in_progress',
-                        entry_date: new Date().toISOString()
+                        started_at: new Date().toISOString()
                     }, { onConflict: 'product_id,stage_number' })
 
-                // Update product root current_stage
                 await supabase
                     .from('products')
                     .update({ current_stage: nextStage })
                     .eq('id', productId)
 
-                // Log entry decision
                 await supabase.from('decisions').insert([{
                     product_id: productId,
                     stage_number: nextStage,
@@ -211,8 +225,9 @@ export function useStageProgress(productId: string) {
     })
 
     return {
-        stages,
+        stages: stages || createDefaultProgress(),
         isLoading,
+        error: error instanceof Error ? error.message : null,
         toggleChecklistItem,
         updateArtifact,
         completeStage,

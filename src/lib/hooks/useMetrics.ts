@@ -10,29 +10,42 @@ export function useMetrics(productId: string) {
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
     ))
 
-    const { data: metrics, isLoading } = useQuery({
+    const { data: metrics, isLoading, error } = useQuery({
         queryKey: ['metrics', productId],
         queryFn: async () => {
-            const { data, error } = await supabase
-                .from('metrics_snapshots')
-                .select('*')
-                .eq('product_id', productId)
-                .order('week_start_date', { ascending: false })
+            if (!productId) return []
+            try {
+                const { data, error: fetchError } = await supabase
+                    .from('metrics_snapshots')
+                    .select('*')
+                    .eq('product_id', productId)
+                    .order('week_start_date', { ascending: false })
 
-            if (error) throw error
-            return data as MetricSnapshot[]
-        }
+                if (fetchError) {
+                    if (fetchError.code === '42P01') return []
+                    throw new Error(fetchError.message || 'Failed to fetch metrics')
+                }
+                return (data || []) as MetricSnapshot[]
+            } catch (err: any) {
+                console.error('Metrics fetch error:', err?.message || err)
+                return []
+            }
+        },
+        enabled: !!productId
     })
 
     const recordMetrics = useMutation({
         mutationFn: async (snapshot: Omit<MetricSnapshot, 'id'>) => {
-            const { data, error } = await supabase
+            const { data, error: upsertError } = await supabase
                 .from('metrics_snapshots')
                 .upsert(snapshot, { onConflict: 'product_id,week_start_date' })
                 .select()
+                .maybeSingle()
 
-            if (error) throw error
-            return data[0]
+            if (upsertError) {
+                throw new Error(upsertError.message || 'Failed to record metrics')
+            }
+            return data
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['metrics', productId] })
@@ -40,8 +53,9 @@ export function useMetrics(productId: string) {
     })
 
     return {
-        metrics,
+        metrics: metrics || [],
         isLoading,
+        error: error instanceof Error ? error.message : null,
         recordMetrics
     }
 }

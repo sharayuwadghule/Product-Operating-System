@@ -3,6 +3,21 @@ import { createBrowserClient } from '@supabase/ssr'
 import { AppSettings } from '../types'
 import { useState } from 'react'
 
+const DEFAULT_SETTINGS: AppSettings = {
+    displayName: 'Product Manager',
+    organization: 'Indie Dev Studio',
+    email: '',
+    notifications: {
+        stageTransitions: true,
+        criteriaBreach: true,
+        dataSync: false,
+    },
+    appearance: {
+        theme: 'light',
+        accentColor: 'green',
+    }
+}
+
 export function useSettings() {
     const queryClient = useQueryClient()
     const [supabase] = useState(() => createBrowserClient(
@@ -13,44 +28,53 @@ export function useSettings() {
     const { data: settings, isLoading, error } = useQuery({
         queryKey: ['settings'],
         queryFn: async () => {
-            const { data: { user } } = await supabase.auth.getUser()
-            if (!user) return null
-
-            const { data, error } = await supabase
-                .from('user_settings')
-                .select('*')
-                .eq('user_id', user.id)
-                .single()
-
-            if (error) {
-                if (error.code === 'PGRST116' || error.code === '42P01') {
-                    // Profile non-existent or table missing, return default
-                    return {
-                        displayName: user.user_metadata?.display_name || user.email?.split('@')[0] || 'User',
-                        organization: 'Indie Dev Studio',
-                        email: user.email || '',
-                        notifications: {
-                            stageTransitions: true,
-                            criteriaBreach: true,
-                            dataSync: false,
-                        },
-                        appearance: {
-                            theme: 'light',
-                            accentColor: 'green',
-                        }
-                    } as AppSettings
+            try {
+                // Get session for basic auth info
+                const { data: { session }, error: sessionError } = await supabase.auth.getSession()
+                if (sessionError) {
+                    console.error('Session check error:', sessionError)
+                    return DEFAULT_SETTINGS
                 }
-                throw error
-            }
 
-            return {
-                displayName: data.display_name,
-                organization: data.organization,
-                email: data.email,
-                notifications: data.notifications,
-                appearance: data.appearance
-            } as AppSettings
-        }
+                if (!session?.user) {
+                    return DEFAULT_SETTINGS
+                }
+
+                const user = session.user
+
+                // Fetch database settings
+                const { data, error: fetchError } = await supabase
+                    .from('user_settings')
+                    .select('*')
+                    .eq('user_id', user.id)
+                    .maybeSingle() // Use maybeSingle to avoid 406/PGRST116 errors
+
+                if (fetchError) {
+                    // Log but don't throw to avoid crashing the UI
+                    if (fetchError.code !== '42P01') {
+                        console.error('Settings fetch error:', fetchError.message || fetchError)
+                    }
+                    return { ...DEFAULT_SETTINGS, email: user.email || '' }
+                }
+
+                if (!data) {
+                    return { ...DEFAULT_SETTINGS, email: user.email || '' }
+                }
+
+                return {
+                    displayName: data.display_name || DEFAULT_SETTINGS.displayName,
+                    organization: data.organization || DEFAULT_SETTINGS.organization,
+                    email: data.email || user.email || '',
+                    notifications: data.notifications || DEFAULT_SETTINGS.notifications,
+                    appearance: data.appearance || DEFAULT_SETTINGS.appearance
+                } as AppSettings
+            } catch (err: any) {
+                console.error('Critical settings error hook:', err?.message || err)
+                return DEFAULT_SETTINGS
+            }
+        },
+        retry: false,
+        staleTime: 60000,
     })
 
     const updateSettings = useMutation({
@@ -59,13 +83,13 @@ export function useSettings() {
             if (!user) throw new Error('Not authenticated')
 
             const updateData: any = {}
-            if (newSettings.displayName) updateData.display_name = newSettings.displayName
-            if (newSettings.organization) updateData.organization = newSettings.organization
-            if (newSettings.email) updateData.email = newSettings.email
-            if (newSettings.notifications) updateData.notifications = newSettings.notifications
-            if (newSettings.appearance) updateData.appearance = newSettings.appearance
+            if (newSettings.displayName !== undefined) updateData.display_name = newSettings.displayName
+            if (newSettings.organization !== undefined) updateData.organization = newSettings.organization
+            if (newSettings.email !== undefined) updateData.email = newSettings.email
+            if (newSettings.notifications !== undefined) updateData.notifications = newSettings.notifications
+            if (newSettings.appearance !== undefined) updateData.appearance = newSettings.appearance
 
-            const { error } = await supabase
+            const { error: upsertError } = await supabase
                 .from('user_settings')
                 .upsert({
                     user_id: user.id,
@@ -73,7 +97,9 @@ export function useSettings() {
                     updated_at: new Date().toISOString()
                 })
 
-            if (error) throw error
+            if (upsertError) {
+                throw new Error(upsertError.message || 'Failed to update settings')
+            }
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['settings'] })
@@ -81,9 +107,9 @@ export function useSettings() {
     })
 
     return {
-        settings,
+        settings: settings || DEFAULT_SETTINGS,
         isLoading,
-        error,
+        error: error instanceof Error ? error.message : null,
         updateSettings
     }
 }

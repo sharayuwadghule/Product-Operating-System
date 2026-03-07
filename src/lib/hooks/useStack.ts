@@ -13,13 +13,21 @@ export function useStack() {
     const { data: stack, isLoading, error } = useQuery({
         queryKey: ['stack'],
         queryFn: async () => {
-            const { data, error } = await supabase
-                .from('user_stack')
-                .select('*')
-                .order('created_at', { ascending: true })
+            try {
+                const { data, error: fetchError } = await supabase
+                    .from('user_stack')
+                    .select('*')
+                    .order('created_at', { ascending: true })
 
-            if (error) throw error
-            return data as StackItem[]
+                if (fetchError) {
+                    if (fetchError.code === '42P01') return []
+                    throw new Error(fetchError.message || 'Failed to fetch stack')
+                }
+                return (data || []) as StackItem[]
+            } catch (err: any) {
+                console.error('Stack fetch error:', err?.message || err)
+                return []
+            }
         }
     })
 
@@ -28,7 +36,7 @@ export function useStack() {
             const { data: { user } } = await supabase.auth.getUser()
             if (!user) throw new Error('Not authenticated')
 
-            const { data, error } = await supabase
+            const { data, error: insertError } = await supabase
                 .from('user_stack')
                 .insert([{
                     user_id: user.id,
@@ -39,9 +47,11 @@ export function useStack() {
                     cost: item.cost
                 }])
                 .select()
-                .single()
+                .maybeSingle()
 
-            if (error) throw error
+            if (insertError) {
+                throw new Error(insertError.message || 'Failed to add stack item')
+            }
             return data
         },
         onSuccess: () => {
@@ -51,12 +61,14 @@ export function useStack() {
 
     const deleteStackItem = useMutation({
         mutationFn: async (id: string) => {
-            const { error } = await supabase
+            const { error: deleteError } = await supabase
                 .from('user_stack')
                 .delete()
                 .eq('id', id)
 
-            if (error) throw error
+            if (deleteError) {
+                throw new Error(deleteError.message || 'Failed to delete item')
+            }
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['stack'] })
@@ -65,7 +77,7 @@ export function useStack() {
 
     const updateStackItem = useMutation({
         mutationFn: async (item: Partial<StackItem> & { id: string }) => {
-            const { error } = await supabase
+            const { error: updateError } = await supabase
                 .from('user_stack')
                 .update({
                     name: item.name,
@@ -76,7 +88,9 @@ export function useStack() {
                 })
                 .eq('id', item.id)
 
-            if (error) throw error
+            if (updateError) {
+                throw new Error(updateError.message || 'Failed to update item')
+            }
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['stack'] })
@@ -84,9 +98,9 @@ export function useStack() {
     })
 
     return {
-        stack,
+        stack: stack || [],
         isLoading,
-        error,
+        error: error instanceof Error ? error.message : null,
         addStackItem,
         deleteStackItem,
         updateStackItem

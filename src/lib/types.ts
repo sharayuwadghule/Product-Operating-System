@@ -1,4 +1,4 @@
-export type StageStatus = 'locked' | 'open' | 'completed';
+export type StageStatus = 'locked' | 'in_progress' | 'completed' | 'failed';
 
 export interface Stage {
   id: number;
@@ -42,7 +42,7 @@ export interface StageProgress {
   id: string;
   product_id: string;
   stage_number: number;
-  status: 'in_progress' | 'completed' | 'failed';
+  status: StageStatus;
   entry_date: string;
   exit_date?: string;
 }

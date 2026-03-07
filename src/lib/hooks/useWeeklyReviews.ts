@@ -10,29 +10,42 @@ export function useWeeklyReviews(productId: string) {
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
     ))
 
-    const { data: reviews, isLoading } = useQuery({
+    const { data: reviews, isLoading, error } = useQuery({
         queryKey: ['weekly-reviews', productId],
         queryFn: async () => {
-            const { data, error } = await supabase
-                .from('weekly_reviews')
-                .select('*')
-                .eq('product_id', productId)
-                .order('week_start', { ascending: false })
+            if (!productId) return []
+            try {
+                const { data, error: fetchError } = await supabase
+                    .from('weekly_reviews')
+                    .select('*')
+                    .eq('product_id', productId)
+                    .order('week_start', { ascending: false })
 
-            if (error) throw error
-            return data as WeeklyReview[]
-        }
+                if (fetchError) {
+                    if (fetchError.code === '42P01') return []
+                    throw new Error(fetchError.message || 'Failed to fetch reviews')
+                }
+                return (data || []) as WeeklyReview[]
+            } catch (err: any) {
+                console.error('Weekly reviews fetch error:', err?.message || err)
+                return []
+            }
+        },
+        enabled: !!productId
     })
 
     const submitReview = useMutation({
         mutationFn: async (review: Omit<WeeklyReview, 'id' | 'created_at'>) => {
-            const { data, error } = await supabase
+            const { data, error: upsertError } = await supabase
                 .from('weekly_reviews')
                 .upsert(review, { onConflict: 'product_id,week_start' })
                 .select()
+                .maybeSingle()
 
-            if (error) throw error
-            return data[0]
+            if (upsertError) {
+                throw new Error(upsertError.message || 'Failed to submit review')
+            }
+            return data
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['weekly-reviews', productId] })
@@ -40,8 +53,9 @@ export function useWeeklyReviews(productId: string) {
     })
 
     return {
-        reviews,
+        reviews: reviews || [],
         isLoading,
+        error: error instanceof Error ? error.message : null,
         submitReview
     }
 }

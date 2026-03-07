@@ -21,12 +21,21 @@ export default function DashboardPage() {
     const [newProductName, setNewProductName] = useState('');
     const [newProductDesc, setNewProductDesc] = useState('');
 
+    const [isCreating, setIsCreating] = useState(false);
+
     const handleCreate = async () => {
-        if (!newProductName) return;
-        await addProduct.mutateAsync({ name: newProductName, description: newProductDesc });
-        setNewProductName('');
-        setNewProductDesc('');
-        setOpen(false);
+        if (!newProductName || isCreating) return;
+        setIsCreating(true);
+        try {
+            await addProduct.mutateAsync({ name: newProductName, description: newProductDesc });
+            setNewProductName('');
+            setNewProductDesc('');
+            setOpen(false);
+        } catch (error) {
+            console.error('Failed to create workspace:', error);
+        } finally {
+            setIsCreating(false);
+        }
     };
 
     if (isLoading) {
@@ -124,8 +133,15 @@ export default function DashboardPage() {
                                     </div>
                                 </div>
                                 <DialogFooter className="p-6 bg-slate-50 border-t border-slate-200 mt-0">
-                                    <Button variant="outline" onClick={() => setOpen(false)} className="rounded-lg h-10 px-6 font-bold border-slate-200 hover:bg-slate-100">Cancel</Button>
-                                    <Button onClick={handleCreate} className="rounded-lg h-10 px-8 font-bold bg-green-600 hover:bg-green-700">Create Product</Button>
+                                    <Button variant="outline" disabled={isCreating} onClick={() => setOpen(false)} className="rounded-lg h-10 px-6 font-bold border-slate-200 hover:bg-slate-100">Cancel</Button>
+                                    <Button onClick={handleCreate} disabled={isCreating} className="rounded-lg h-10 px-8 font-bold bg-green-600 hover:bg-green-700 min-w-[140px]">
+                                        {isCreating ? (
+                                            <div className="flex items-center gap-2">
+                                                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                                                Initializing...
+                                            </div>
+                                        ) : "Create Product"}
+                                    </Button>
                                 </DialogFooter>
                             </DialogContent>
                         </Dialog>

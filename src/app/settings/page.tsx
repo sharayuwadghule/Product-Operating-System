@@ -60,7 +60,7 @@ export default function SettingsPage() {
 
     const [activeTab, setActiveTab] = useState('general');
 
-    if (settingsLoading) {
+    if (settingsLoading && !settings) {
         return (
             <div className="flex h-screen bg-white text-slate-900 items-center justify-center">
                 <div className="flex flex-col items-center gap-4">
@@ -120,7 +120,7 @@ export default function SettingsPage() {
         visible: {
             opacity: 1,
             y: 0,
-            transition: { duration: 0.8, ease: [0, 0.55, 0.45, 1] }
+            transition: { duration: 0.8, ease: "easeOut" }
         }
     };
 

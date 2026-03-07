@@ -47,7 +47,7 @@ export function ProblemStatementTool({ productId, stageId, artifactId }: Problem
     if (isLoading) return <div className="p-10 animate-pulse bg-slate-50 rounded-3xl">Loading tool...</div>;
 
     return (
-        <Card className="border-2 border-slate-200 dark:border-slate-800 rounded-[2.5rem] overflow-hidden shadow-sm hover:shadow-xl hover:shadow-emerald-500/5 transition-all duration-500">
+        <Card className="border-2 border-slate-200 dark:border-slate-800 rounded-3xl overflow-hidden shadow-sm hover:shadow-xl hover:shadow-emerald-500/5 transition-all duration-500">
             <CardHeader className="bg-slate-50/50 dark:bg-slate-900/50 border-b border-slate-100 dark:border-slate-800 p-8">
                 <CardTitle className="flex items-center gap-4 text-xl font-black uppercase tracking-tight text-slate-900 dark:text-slate-50">
                     <div className="h-10 w-10 rounded-xl bg-emerald-500 flex items-center justify-center shadow-lg shadow-emerald-500/20">
@@ -58,7 +58,7 @@ export function ProblemStatementTool({ productId, stageId, artifactId }: Problem
                 <CardDescription className="font-bold text-slate-500 opacity-80 mt-1">Industrial discipline starts with defining the exact friction point.</CardDescription>
             </CardHeader>
             <CardContent className="p-10 space-y-10">
-                <div className="p-8 bg-slate-950 dark:bg-black rounded-3xl border-2 border-slate-900 relative overflow-hidden group">
+                <div className="p-8 bg-slate-950 dark:bg-black rounded-3xl relative overflow-hidden group">
                     <div className="absolute top-0 left-0 w-full h-full bg-[radial-gradient(circle_at_50%_0%,rgba(16,185,129,0.15),transparent)] pointer-events-none group-hover:opacity-100 transition-opacity" />
                     <p className="italic text-xl text-emerald-400 font-bold leading-relaxed relative z-10 text-center">
                         &ldquo;{finalStatement}&rdquo;
